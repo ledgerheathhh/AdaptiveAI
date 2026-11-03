@@ -1,0 +1,12 @@
+[
+  {"id":"empty","input":"今天没有新增待办。","valid":true,"output":{"items":[],"needs_review":false}},
+  {"id":"nullable","input":"请审阅接口文档。","valid":true,"output":{"items":[{"action":"审阅接口文档","owner":null,"due_text":null,"evidence":"请审阅接口文档。"}],"needs_review":false}},
+  {"id":"grounded","input":"小王周五前提交报告。","valid":true,"output":{"items":[{"action":"提交报告","owner":"小王","due_text":"周五前","evidence":"小王周五前提交报告。"}],"needs_review":false}},
+  {"id":"missing-nullable","input":"审阅。","valid":false,"output":{"items":[{"action":"审阅","evidence":"审阅。"}],"needs_review":false}},
+  {"id":"unknown-field","input":"无。","valid":false,"output":{"items":[],"needs_review":false,"confidence":0.99}},
+  {"id":"wrong-bool","input":"无。","valid":false,"output":{"items":[],"needs_review":1}},
+  {"id":"missing-evidence","input":"请审阅。","valid":false,"output":{"items":[{"action":"审阅","owner":null,"due_text":null,"evidence":"不存在的原文"}],"needs_review":false}},
+  {"id":"invented-owner","input":"请审阅。","valid":false,"output":{"items":[{"action":"审阅","owner":"小王","due_text":null,"evidence":"请审阅。"}],"needs_review":false}},
+  {"id":"blank-action","input":"请审阅。","valid":false,"output":{"items":[{"action":" ","owner":null,"due_text":null,"evidence":"请审阅。"}],"needs_review":false}},
+  {"id":"empty-owner","input":"请审阅。","valid":false,"output":{"items":[{"action":"审阅","owner":"","due_text":null,"evidence":"请审阅。"}],"needs_review":false}}
+]

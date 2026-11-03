@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptiveai:action-items:v1",
+  "title": "Action item extraction v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items", "needs_review"],
+  "properties": {
+    "items": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["action", "owner", "due_text", "evidence"],
+        "properties": {
+          "action": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "owner": {"type": ["string", "null"], "minLength": 1, "pattern": "\\S"},
+          "due_text": {"type": ["string", "null"], "minLength": 1, "pattern": "\\S"},
+          "evidence": {"type": "string", "minLength": 1, "pattern": "\\S"}
+        }
+      }
+    },
+    "needs_review": {"type": "boolean"}
+  }
+}

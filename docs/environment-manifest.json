@@ -1,0 +1,13 @@
+{
+  "recorded_date": "2026-10-24",
+  "stage": "runtime_foundation_fake_only",
+  "host": {"architecture": "arm64", "macos": "27.0.1", "macos_build": "26A434", "xcode": "27.1", "xcode_build": "27A9275", "swift": "6.4", "ios_sdk": "27.1", "python": "3.9.6"},
+  "demo": {"minimum_ios": "17.0", "simulator_device": "iPhone 18 Pro", "simulator_runtime": "iOS 27.0", "real_iphone": null, "real_ios": null},
+  "versions": {"schema": "action-items.v1", "prompt": "extraction.v1", "policy": "rules.uncalibrated.v0", "dataset": "seed-20.draft.v1"},
+  "providers": {"local": "fake-local", "cloud": "fake-cloud", "execution_kind": "fake", "real_local_model": null, "real_cloud_model": null, "weights_hash": null, "chat_template": null, "generation_parameters": null, "price_snapshot": null},
+  "cloud_access_verified": false,
+  "api_budget_confirmed": null,
+  "real_inference_completed": false,
+  "external_package_dependencies": [],
+  "notes": ["FakeProvider output is fixed; no inference or network.", "Observed tools, not minimum supported compiler verification.", "Character limits and routing preference are uncalibrated."]
+}

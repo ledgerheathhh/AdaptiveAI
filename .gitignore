@@ -1,0 +1,70 @@
+# macOS
+.DS_Store
+.DS_Store?
+._*
+.AppleDouble
+.LSOverride
+Icon?
+.Spotlight-V100
+.Trashes
+
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+secrets/
+Secrets.xcconfig
+
+# Swift / SwiftPM
+.build/
+.swiftpm/
+.swiftpm/xcode/package.xcworkspace/xcshareddata/
+Package.resolved.orig
+
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+build/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Local model weights
+*.gguf
+*.safetensors
+*.mlmodel
+*.mlpackage
+models/
+weights/
+
+# Evaluation artifacts (keep reports/README.md and tracked baselines)
+eval/.cache/
+eval/out/
+eval/reports/*.local.jsonl
+
+# Logs and temp
+*.log
+*.tmp
+/tmp/
+adaptiveai-build/
+scratch/
