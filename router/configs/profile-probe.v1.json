@@ -1,0 +1,17 @@
+{
+  "probe_id": "action-item-profile-probe.v1",
+  "serialization_version": "routing-context.profile.v1",
+  "question_version": "action-item-route-question.v1",
+  "device_snapshot": {
+    "device_profile_id": "synthetic-iphone.v1",
+    "local_model_warm": true,
+    "network_class": "normal",
+    "thermal_class": "nominal",
+    "remaining_deadline_ms": 28000
+  },
+  "local_profiles": {
+    "synthetic-correction-unknown.v1": {"applies_later_corrections": null},
+    "synthetic-correction-supported.v1": {"applies_later_corrections": true},
+    "synthetic-correction-unsupported.v1": {"applies_later_corrections": false}
+  }
+}

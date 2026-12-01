@@ -129,19 +129,32 @@ public enum ReasonCode: String, Codable, Sendable {
     case forcedMode = "forced_mode", verificationFailed = "verification_failed"
     case providerFailed = "provider_failed", policyConflict = "policy_conflict"
     case noFeasibleProvider = "no_feasible_provider", deadlineExceeded = "deadline_exceeded"
+    case modelSelected = "model_selected", routerFailed = "router_failed", routerAbstained = "router_abstained"
+    case routerInputTooLong = "router_input_too_long"
+    case invalidPrediction = "invalid_prediction", onlyCandidate = "only_candidate"
     case cancelled, busy, invalidRequest = "invalid_request"
 }
 public enum RunStatus: String, Codable, Sendable { case completed, needsReview = "needs_review", failed, unavailable, cancelled, timedOut = "timed_out" }
-public enum RunPhase: String, Codable, Sendable { case checking, routing, preparing, generating, verifying, escalating, finished }
+public enum RunPhase: String, Codable, Sendable { case checking, routing, routerStarted, routerFinished, routerCancelled, routerTimedOut, preparing, generating, verifying, escalating, finished }
+public enum RoutingKind: String, Codable, Sendable {
+    case rule, learned, simulated, fallback, forced, policyOnly = "policy_only"
+}
 public struct RoutingDecision: Codable, Sendable {
     public let selectedProvider: String?
     public let candidates: [String]
     public let exclusions: [String: [ReasonCode]]
     public let reason: ReasonCode
     public let policyVersion: String
-    public init(selectedProvider: String?, candidates: [String], exclusions: [String: [ReasonCode]], reason: ReasonCode) {
+    // Optional so traces exported before asynchronous routing remain decodable.
+    public let routingKind: RoutingKind?
+    public let routerArtifactID: String?
+    public let routingMilliseconds: Double?
+    public init(selectedProvider: String?, candidates: [String], exclusions: [String: [ReasonCode]], reason: ReasonCode,
+                routingKind: RoutingKind = .policyOnly, routerArtifactID: String? = nil,
+                routingMilliseconds: Double? = nil, policyVersion: String = "rules.uncalibrated.v0") {
         self.selectedProvider = selectedProvider; self.candidates = candidates; self.exclusions = exclusions
-        self.reason = reason; self.policyVersion = "rules.uncalibrated.v0"
+        self.reason = reason; self.policyVersion = policyVersion
+        self.routingKind = routingKind; self.routerArtifactID = routerArtifactID; self.routingMilliseconds = routingMilliseconds
     }
 }
 public struct AttemptTrace: Codable, Sendable {

@@ -1,0 +1,48 @@
+{
+  "experiment_id": "action-item-routing.v1",
+  "prediction_target": "local_task_pass",
+  "task_type": "action_item_extraction",
+  "task_contract_version": "action-items.v1",
+  "prompt_version": "extraction.v1",
+  "quality_profile": "strict-action-items.v1",
+  "target_execution_location": "iphone_local",
+  "local_task_model_profile": null,
+  "cloud_task_model_profile": null,
+  "router_candidate": {
+    "engine": "classic",
+    "repository": "convaiinnovations/laya",
+    "revision": "ad9acb9735027bc4eabc1dfb2a15d58bfec0c772",
+    "checkpoint_directory": "multilingual",
+    "reference_backend": "cpu",
+    "declared_license": "Apache-2.0",
+    "package_version": "0.3.20",
+    "source_commit": "23a17522aa4942da6cce53a995a275760320b691",
+    "verified_weights_sha256": "9d628fd971b700382ac6f65920a86f149777b2e748e0c955fb3b19695aa8f204",
+    "inference_precision": "float32",
+    "max_input_tokens": 1024,
+    "calibration_id": null
+  },
+  "zero_shot_question": {
+    "version": "action-item-route-question.v1",
+    "text": "根据提供的端侧模型能力和设备状态，选择执行端。若预计端侧模型能在剩余时间内按给定质量要求完整提取会议待办，选 local，否则选 cloud。",
+    "choices": ["local", "cloud"]
+  },
+  "features": {
+    "version": "routing-context.v1",
+    "input_fields": [
+      "task_type", "input_text", "task_contract_version", "local_profile_id",
+      "cloud_profile_id", "feasible_candidates", "device_profile_id",
+      "local_model_warm", "network_class", "thermal_class", "remaining_deadline_ms",
+      "quality_profile"
+    ]
+  },
+  "dataset": {
+    "version": "seed-20.draft.v1",
+    "path": "eval/datasets/seed-20.jsonl",
+    "sha256": "e6effcf18af85e86b321447c6a989d30091df373bc0d5a46295dc830c266261e",
+    "source": "project-generated synthetic text",
+    "repository_license": null,
+    "cloud_permission_field": "cloud_eval_allowed",
+    "privacy_test_only_ids": ["seed-016"]
+  }
+}

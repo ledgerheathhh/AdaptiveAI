@@ -20,13 +20,23 @@ public enum PolicyGuard {
     }
 }
 
-public struct RuleRouter: Sendable {
+public struct RuleRouter: DecisionRouter {
+    public let artifactID = "rules.uncalibrated.v0"
+    public let routingKind = RoutingKind.rule
     public let localPreferredCharacterLimit: Int
     public init(localPreferredCharacterLimit: Int = 800) { self.localPreferredCharacterLimit = localPreferredCharacterLimit }
+
+    private func preferredLocation(_ request: AIRequest) -> ExecutionLocation {
+        request.mode == .auto && request.input.count > localPreferredCharacterLimit ? .cloud : .local
+    }
+
     public func select(_ candidates: [any AIProvider], request: AIRequest) -> (any AIProvider)? {
-        if request.mode == .auto && request.input.count > localPreferredCharacterLimit {
-            return candidates.first { $0.capabilities.location == .cloud } ?? candidates.first
-        }
-        return candidates.first { $0.capabilities.location == .local } ?? candidates.first
+        candidates.first { $0.capabilities.location == preferredLocation(request) } ?? candidates.first
+    }
+
+    public func predict(_ context: RoutingContext) async throws -> RouterPrediction {
+        let selected = context.candidates.first { $0.capabilities.location == preferredLocation(context.request) }
+        return RouterPrediction(requestID: context.request.id, artifactID: artifactID,
+                                providerID: (selected ?? context.candidates.first)?.id)
     }
 }

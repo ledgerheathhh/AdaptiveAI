@@ -1,9 +1,14 @@
 @_exported import AdaptiveCore
-import AdaptiveRouting
+@_exported import AdaptiveRouting
 import AdaptiveVerification
 import Foundation
 
 public actor AdaptiveRuntime {
+    private struct PendingRoute {
+        let started: ContinuousClock.Instant
+        let candidates: [String]
+        let exclusions: [String: [ReasonCode]]
+    }
     private struct ActiveRun {
         let token: UUID
         let request: AIRequest
@@ -16,11 +21,17 @@ public actor AdaptiveRuntime {
         var events: [PhaseEvent] = []
         var attemptStarted: ContinuousClock.Instant?
         var provider: (any AIProvider)?
+        var pendingRoute: PendingRoute?
+        var routerWorking = false
         var worker: Task<Void, Never>?
         var watchdog: Task<Void, Never>?
     }
     private let providers: [any AIProvider]
-    private let router: RuleRouter
+    private let router: any DecisionRouter
+    private var routingPolicyVersion: String {
+        router.routingKind == .rule ? router.artifactID : "async-routing.v1"
+    }
+    private var routerCancellation: Task<Void, Never>?
     private let executionKind: String
     private var environment: RuntimeEnvironment
     private var active: ActiveRun?
@@ -28,11 +39,12 @@ public actor AdaptiveRuntime {
     public var isStopping: Bool { active == nil && !executingTokens.isEmpty }
 
     public init(local: any AIProvider, cloud: any AIProvider, environment: RuntimeEnvironment = .init(),
-                localPreferredCharacterLimit: Int = 800, executionKind: String = "unspecified") {
+                localPreferredCharacterLimit: Int = 800, executionKind: String = "unspecified",
+                router: (any DecisionRouter)? = nil) {
         precondition(local.capabilities.location == .local && cloud.capabilities.location == .cloud)
         precondition(local.id != cloud.id)
         self.providers = [local, cloud]; self.environment = environment; self.executionKind = executionKind
-        self.router = RuleRouter(localPreferredCharacterLimit: localPreferredCharacterLimit)
+        self.router = router ?? RuleRouter(localPreferredCharacterLimit: localPreferredCharacterLimit)
     }
 
     public func updateEnvironment(_ environment: RuntimeEnvironment) { self.environment = environment }
@@ -84,34 +96,44 @@ public actor AdaptiveRuntime {
         var escalation = false
         while isLive(token) {
             phase(token, .checking)
-            guard let run = active else { return }
             var candidates: [any AIProvider] = []
             var exclusions: [String: [ReasonCode]] = [:]
             for provider in providers {
                 if escalation && provider.capabilities.location != .cloud { continue }
                 // Do not contact an excluded provider, even for availability checks.
-                var reasons = PolicyGuard.exclusions(request: run.request, capabilities: provider.capabilities,
-                    available: true, environment: environment, cloudPermitted: active?.cloudPermitted == true)
+                guard isLive(token), let latest = active else { return }
+                var reasons = policyExclusions(latest, provider)
                 if reasons.isEmpty {
                     let available = await provider.availability()
                     guard isLive(token), let current = active else { return }
-                    reasons = PolicyGuard.exclusions(request: current.request, capabilities: provider.capabilities,
-                        available: { if case .available = available { true } else { false } }(),
-                        environment: environment, cloudPermitted: current.cloudPermitted)
+                    reasons = policyExclusions(current, provider, available: available == .available)
                 }
                 if reasons.isEmpty { candidates.append(provider) } else { exclusions[provider.id] = reasons }
             }
             guard isLive(token), let current = active else { return }
             phase(token, .routing)
-            let selected = router.select(candidates, request: current.request)
-            let reason: ReasonCode = escalation ? .verificationFailed :
-                current.request.mode != .auto ? .forcedMode :
-                current.request.privacy == .localOnly ? .privacyLocalOnly :
-                selected?.capabilities.location == .local ? .prefersLocal : .prefersCloud
-            active?.decisions.append(RoutingDecision(selectedProvider: selected?.id, candidates: candidates.map(\.id),
-                exclusions: exclusions, reason: selected == nil ? .noFeasibleProvider : reason))
-            guard let provider = selected else {
-                finish(token, status: escalation ? .failed : .unavailable, reason: .noFeasibleProvider); return
+            // Another candidate's availability check may have suspended after the first check.
+            candidates.removeAll { provider in
+                let reasons = policyExclusions(current, provider)
+                if !reasons.isEmpty { exclusions[provider.id] = reasons }
+                return !reasons.isEmpty
+            }
+            let provider: any AIProvider
+            if candidates.count == 2 && current.request.mode == .auto && !escalation {
+                guard let selected = await route(token, candidates: candidates, exclusions: exclusions) else { return }
+                provider = selected
+            } else {
+                let selected = candidates.first
+                let forced = current.request.mode != .auto
+                let reason: ReasonCode = selected == nil ? .noFeasibleProvider :
+                    escalation ? .verificationFailed : forced ? .forcedMode :
+                    current.request.privacy == .localOnly ? .privacyLocalOnly : .onlyCandidate
+                active?.decisions.append(.init(selectedProvider: selected?.id, candidates: candidates.map(\.id),
+                    exclusions: exclusions, reason: reason, routingKind: forced ? .forced : .policyOnly))
+                guard let selected else {
+                    finish(token, status: escalation ? .failed : .unavailable, reason: .noFeasibleProvider); return
+                }
+                provider = selected
             }
             // This synchronous admission is repeated after prepare, so revocation during prepare is respected.
             guard admit(token, provider: provider) else { return }
@@ -149,10 +171,92 @@ public actor AdaptiveRuntime {
         }
     }
 
+    private func policyExclusions(_ run: ActiveRun, _ provider: any AIProvider,
+                                  available: Bool = true) -> [ReasonCode] {
+        PolicyGuard.exclusions(request: run.request, capabilities: provider.capabilities, available: available,
+                               environment: environment, cloudPermitted: run.cloudPermitted)
+    }
+
+    private typealias RouteSelection = (provider: (any AIProvider)?, kind: RoutingKind, reason: ReasonCode)
+
+    private func predict(_ token: UUID, candidates: [any AIProvider]) async -> RouteSelection {
+        let kind = router.routingKind
+        let cloud = candidates.first { $0.capabilities.location == .cloud }
+        do {
+            try await router.prepare()
+            guard isLive(token), let run = active,
+                  candidates.allSatisfy({ policyExclusions(run, $0).isEmpty }) else {
+                return (nil, kind, .noFeasibleProvider)
+            }
+            let context = RoutingContext(request: run.request,
+                candidates: candidates.map { .init(id: $0.id, capabilities: $0.capabilities) },
+                environment: environment, deadline: run.deadline)
+            let prediction = try await router.predict(context)
+            guard prediction.requestID == run.request.id, prediction.artifactID == router.artifactID,
+                  prediction.rawScore.map({ $0.isFinite && (0...1).contains($0) }) ?? true else {
+                return (nil, kind, .invalidPrediction)
+            }
+            guard let id = prediction.providerID else { return (cloud, .fallback, .routerAbstained) }
+            guard let provider = candidates.first(where: { $0.id == id }) else {
+                return (nil, kind, .invalidPrediction)
+            }
+            let ruleReason: ReasonCode = provider.capabilities.location == .local ? .prefersLocal : .prefersCloud
+            return (provider, kind, kind == .rule ? ruleReason : .modelSelected)
+        } catch DecisionRouterError.invalidPrediction {
+            return (nil, kind, .invalidPrediction)
+        } catch DecisionRouterError.inputTooLong {
+            return (cloud, .fallback, .routerInputTooLong)
+        } catch {
+            return (cloud, .fallback, .routerFailed)
+        }
+    }
+
+    private func route(_ token: UUID, candidates: [any AIProvider],
+                       exclusions: [String: [ReasonCode]]) async -> (any AIProvider)? {
+        guard isLive(token), let run = active else { return nil }
+        let pending = PendingRoute(started: .now, candidates: candidates.map(\.id), exclusions: exclusions)
+        active?.pendingRoute = pending
+        active?.routerWorking = true
+        phase(token, .routerStarted)
+        var selection = await predict(token, candidates: candidates)
+        // finish() may already have returned a terminal result to the caller. The worker
+        // retains its slot until both adapter cancellation and resource release complete.
+        active?.routerWorking = false
+        await routerCancellation?.value
+        routerCancellation = nil
+        await router.release(requestID: run.request.id)
+        guard isLive(token), let current = active else { return nil }
+
+        var unavailableID: String?
+        if let provider = selection.provider, policyExclusions(current, provider).isEmpty,
+           await provider.availability() == .unavailable {
+            unavailableID = provider.id
+        }
+        guard isLive(token), let latest = active else { return nil }
+        var latestExclusions = exclusions
+        for provider in candidates {
+            let reasons = policyExclusions(latest, provider, available: provider.id != unavailableID)
+            if !reasons.isEmpty { latestExclusions[provider.id] = reasons }
+        }
+        if let provider = selection.provider, latestExclusions[provider.id] != nil {
+            selection.provider = nil
+            selection.reason = .noFeasibleProvider
+        }
+        active?.pendingRoute = nil
+        phase(token, .routerFinished)
+        active?.decisions.append(.init(selectedProvider: selection.provider?.id,
+            candidates: pending.candidates.filter { latestExclusions[$0] == nil }, exclusions: latestExclusions,
+            reason: selection.reason, routingKind: selection.kind, routerArtifactID: router.artifactID,
+            routingMilliseconds: elapsed(pending.started), policyVersion: routingPolicyVersion))
+        if selection.provider == nil {
+            finish(token, status: selection.reason == .noFeasibleProvider ? .unavailable : .failed, reason: selection.reason)
+        }
+        return selection.provider
+    }
+
     private func admit(_ token: UUID, provider: any AIProvider) -> Bool {
         guard isLive(token), let run = active else { return false }
-        let reasons = PolicyGuard.exclusions(request: run.request, capabilities: provider.capabilities,
-            available: true, environment: environment, cloudPermitted: run.cloudPermitted)
+        let reasons = policyExclusions(run, provider)
         guard reasons.isEmpty else {
             active?.decisions.append(.init(selectedProvider: nil, candidates: [], exclusions: [provider.id: reasons], reason: .noFeasibleProvider))
             finish(token, status: .unavailable, reason: .noFeasibleProvider); return false
@@ -182,6 +286,16 @@ public actor AdaptiveRuntime {
     private func finish(_ token: UUID, status: RunStatus, reason: ReasonCode? = nil, extraction: Extraction? = nil) {
         guard let run = active, run.token == token else { return }
         let provider = run.provider
+        if let pending = run.pendingRoute {
+            phase(token, status == .timedOut ? .routerTimedOut : .routerCancelled)
+            active?.decisions.append(.init(selectedProvider: nil, candidates: pending.candidates,
+                exclusions: pending.exclusions, reason: reason ?? .cancelled, routingKind: router.routingKind,
+                routerArtifactID: router.artifactID, routingMilliseconds: elapsed(pending.started),
+                policyVersion: routingPolicyVersion))
+        }
+        if run.routerWorking {
+            routerCancellation = Task { await router.cancel(requestID: run.request.id) }
+        }
         endAttempt(token, outcome: status.rawValue)
         phase(token, .finished)
         guard let final = active else { return }

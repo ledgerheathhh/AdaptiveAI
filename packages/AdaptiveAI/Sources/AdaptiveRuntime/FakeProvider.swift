@@ -28,9 +28,10 @@ public actor FakeProvider: AIProvider {
 public enum DemoFixtures {
     public static let input = "小王，你下周三前把接口文档提交一下。"
     public static let output = #"{"items":[{"action":"提交接口文档","owner":"小王","due_text":"下周三前","evidence":"小王，你下周三前把接口文档提交一下。"}],"needs_review":false}"#
-    public static func runtime(invalidLocal: Bool = false, environment: RuntimeEnvironment = .init()) -> AdaptiveRuntime {
+    public static func runtime(invalidLocal: Bool = false, environment: RuntimeEnvironment = .init(),
+                               router: (any DecisionRouter)? = nil) -> AdaptiveRuntime {
         AdaptiveRuntime(local: FakeProvider(id: "fake-local", location: .local, output: invalidLocal ? "invalid JSON" : output),
                         cloud: FakeProvider(id: "fake-cloud", location: .cloud, output: output),
-                        environment: environment, executionKind: "fake")
+                        environment: environment, executionKind: "fake", router: router)
     }
 }

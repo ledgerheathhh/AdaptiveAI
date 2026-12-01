@@ -1,0 +1,36 @@
+{
+  "recorded_date": "2026-11-30",
+  "experiment_id": "action-item-routing.v1",
+  "host": {
+    "architecture": "arm64",
+    "macos": "27.2.1",
+    "macos_build": "26B131",
+    "xcode": "27.2",
+    "xcode_build": "27B52",
+    "swift": "6.4.2",
+    "iphoneos_sdk": "27.2",
+    "default_python": "3.9.6",
+    "uv": "0.8.0",
+    "probe_python_candidate": "3.11.13"
+  },
+  "target_iphone": {
+    "model": null,
+    "ios": null,
+    "available_storage_gb": null,
+    "signing_verified": false,
+    "discovery": "xctrace listed the host and one offline device; no online iPhone was identified."
+  },
+  "cloud": {
+    "supplier": null,
+    "model_id": null,
+    "access_verified": false,
+    "price_snapshot": null
+  },
+  "budget": {
+    "currency": null,
+    "api_total": null,
+    "api_daily": null,
+    "training_compute_limit": null
+  },
+  "weekly_hours_confirmed": null
+}
