@@ -66,3 +66,42 @@ router/.venv/bin/python router/predict.py
 router/.venv/bin/python router/predict.py --profile-probe
 router/.venv/bin/python router/predict.py --profile-probe --sample-id seed-007
 ```
+
+## D5 固定输入的 Core ML 导出
+
+2026-12-02 将 D2 的 seed-001 完整输入（169 tokens）导出为 iOS 17+ ML Program。问题、两个选项位置、掩码和输入形状固定。分词仍在 Mac 上完成。该制品用于比较后端数值，只覆盖这一输入布局。
+
+| 单次 CPU 测量 | PyTorch Mac 参考 | Core ML Mac |
+|---|---:|---:|
+| local 原始分数 | 0.5433 | 0.5488281 |
+| cloud 原始分数 | 0.4567 | 0.4506836 |
+| 类别 | local | local |
+
+制品约 614 MiB。Mac 原生 Swift 探针在编译后加载耗时 1,211 ms，首次预测 41.3 ms。外部 time 工具报告整个进程（含编译）的最大 RSS 为 1,328,185,344 字节。真机温态 P95 和增量峰值内存仍待测量；现阶段保留 200 ms 和 400 MiB 两个设计目标。固定样本的 local 分数绝对偏差约 0.00553，后续需在更多输入上复核类别翻转和精度。
+
+复现前先完成 D2 环境准备。在仓库根目录执行：
+
+```sh
+uv pip install --python router/.venv/bin/python -c router/requirements-macos-arm64.lock coremltools==9.0
+uv pip install --python router/.venv/bin/python --target router/models/converter-deps --no-deps numpy==1.26.4
+router/.venv/bin/python router/export_coreml_probe.py
+swift router/check_coreml_probe.swift
+```
+
+转换器在 D2 的 NumPy 2.4.6 上报数组无法转换为标量，单独为转换进程加载 NumPy 1.26.4 后完成导出。Core ML Tools 9.0 对当前 PyTorch 版本有兼容性提示。权重、TorchScript 中间文件和 Core ML 制品位于忽略目录 router/models。Xcode 列出两台已配对设备，待指定安装目标后再测手机加载、首次预测和内存。手机端 tokenizer 与可变输入仍待实现。
+
+## D5 模拟器内的可编辑会议文本
+
+在 Apple Silicon Mac 的 iPhone 18 Pro（iOS 27.0）模拟器中，Demo 可用本地 BPE 分词和 Core ML CPU 推理选择任务 Provider。当前研究制品采用固定的 D2 问题和未知模型档案，允许问题、状态及正文合计最多 256 tokens。短输入使用 padding 和显式 attention mask，超限交给 Runtime 的容量降级逻辑。任务提取仍使用模拟 Provider。
+
+在上节的导出环境中，从仓库根目录运行：
+
+```sh
+router/.venv/bin/python router/export_simulator_probe.py
+xcrun simctl list devices booted
+sh router/simulator-check/install.sh <已启动的模拟器UDID>
+```
+
+在 Demo 打开“使用本机 Core ML 路由”，将隐私设为“允许云端”、模式设为“自动”，修改会议文本并点击“提取待办”。结果展示路由类型和所选 Provider。仅本地、强制和单候选请求由现有策略直接决定。模型、整数合并表和问题前缀通过脚本放入模拟器应用容器。
+
+19 条允许云评测的原草稿加 6 条补充输入（更正、中英文、emoji、组合字符、引号与特殊 token）共 25 条，全程离线。24 条在容量内，每条的完整 token ID 序列与固定 Python tokenizer 一致，Core ML 和 PyTorch 类别一致，两类分数最大绝对偏差约 0.01168。1 条长文本被拒绝。此覆盖范围用于回归，不代表完整词表的穷尽验证。真机资源开销与提取质量仍待实测。

@@ -7,6 +7,8 @@ final class DemoModel {
     var input = DemoFixtures.input
     var privacy: PrivacyPolicy = .localOnly
     var mode: ExecutionMode = .auto
+    var useCoreML = false
+    let coreML = SimulatorRouter()
     var invalidLocal = false
     var offline = false
     var budgetBlocked = false
@@ -21,7 +23,8 @@ final class DemoModel {
     func start() {
         guard !running && !stopping else { return }
         let runtime = DemoFixtures.runtime(invalidLocal: invalidLocal,
-            environment: .init(networkAvailable: !offline, cloudBudgetAvailable: !budgetBlocked))
+            environment: .init(networkAvailable: !offline, cloudBudgetAvailable: !budgetBlocked),
+            router: useCoreML ? coreML : nil)
         let request = AIRequest(input: input, privacy: privacy, mode: mode,
                                 deadlineMilliseconds: shortDeadline ? 100 : 30_000)
         self.runtime = runtime; requestID = request.id; running = true; result = nil
@@ -58,7 +61,7 @@ struct ContentView: View {
         NavigationStack {
             Form {
                 Section {
-                    Label("模拟模式 · 不调用真实模型", systemImage: "testtube.2")
+                    Label("待办提取使用模拟 Provider", systemImage: "testtube.2")
                         .foregroundStyle(.orange).font(.headline)
                     Text("端侧与云端均在内存中模拟，无网络请求。输出是固定示例；修改文本可用于检查原文依据校验。")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -70,6 +73,9 @@ struct ContentView: View {
                         .disabled(model.running || model.stopping)
                 }
                 Section("权限与执行模式") {
+                    if FileManager.default.fileExists(atPath: SimulatorRouter.directory.appendingPathComponent("Router.mlmodelc").path) {
+                        Toggle("使用本机 Core ML 路由", isOn: $model.useCoreML)
+                    }
                     Picker("隐私", selection: $model.privacy) {
                         Text("仅本地").tag(PrivacyPolicy.localOnly)
                         Text("允许云端").tag(PrivacyPolicy.cloudAllowed)
@@ -101,6 +107,10 @@ struct ContentView: View {
                     Section("本次运行") {
                         LabeledContent("状态", value: result.trace.status.rawValue)
                         LabeledContent("原因", value: result.trace.reason?.rawValue ?? "校验通过")
+                        if let decision = result.trace.decisions.first {
+                            LabeledContent("路由类型", value: decision.routingKind?.rawValue ?? "—")
+                            LabeledContent("选择", value: decision.selectedProvider ?? "—")
+                        }
                         LabeledContent("尝试次数", value: String(result.trace.attempts.count))
                         LabeledContent("总耗时", value: "\(Int(result.trace.durationMilliseconds)) ms")
                         ForEach(result.trace.attempts, id: \.id) { attempt in
